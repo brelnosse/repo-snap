@@ -58,20 +58,26 @@ def _assert_extracted_matches(extracted: Path) -> None:
 
 
 def test_dry_run_and_self_exclusion(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Vérifie le mode dry-run, l'auto-exclusion du script cible et l'exclusion de .git/."""
     proj = _create_sample_project(tmp_path)
     out_inside = proj / "installer.ps1"
     out_inside.write_text("placeholder", encoding="utf-8")
 
     code = main([str(proj), str(out_inside), "--use-gitignore", "--dry-run"])
     assert code == 0
-    stdout = capsys.readouterr().out
-    assert "data.bin" in stdout
-    assert "installer.ps1" not in stdout
-    assert "debug.log" not in stdout
-    assert ".git" not in stdout
+
+    # Vérification ligne par ligne pour éviter qu'une sous-chaîne comme ".git" ne matche ".gitignore"
+    lines = capsys.readouterr().out.splitlines()
+    assert "[FILE] data.bin" in lines
+    assert "[FILE] .gitignore" in lines
+    assert "[FILE] installer.ps1" not in lines
+    assert "[FILE] debug.log" not in lines
+    assert "[FILE] .git/HEAD" not in lines
+    assert not any(line.endswith(" .git") or " .git/" in line for line in lines)
 
 
 def test_refuses_overwrite_without_force(tmp_path: Path) -> None:
+    """Vérifie qu'un fichier existant n'est pas écrasé sans l'option force."""
     proj = _create_sample_project(tmp_path)
     out_ps1 = tmp_path / "installer.ps1"
     out_ps1.write_text("existing", encoding="utf-8")
@@ -81,6 +87,7 @@ def test_refuses_overwrite_without_force(tmp_path: Path) -> None:
 
 
 def test_skips_symlinks(tmp_path: Path) -> None:
+    """Vérifie que les liens symboliques pointant hors du projet sont ignorés."""
     proj = _create_sample_project(tmp_path)
     secret = tmp_path / "outside_secret.txt"
     secret.write_text("TOP_SECRET", encoding="utf-8")
@@ -96,6 +103,7 @@ def test_skips_symlinks(tmp_path: Path) -> None:
 
 
 def test_generate_and_extract_sh(tmp_path: Path) -> None:
+    """Teste la génération et l'extraction réelle d'un script Bash (.sh)."""
     proj = _create_sample_project(tmp_path)
     out_sh = tmp_path / "installer.sh"
 
@@ -113,6 +121,7 @@ def test_generate_and_extract_sh(tmp_path: Path) -> None:
 
 
 def test_generate_and_extract_ps1(tmp_path: Path) -> None:
+    """Teste la génération et l'extraction réelle d'un script PowerShell (.ps1)."""
     proj = _create_sample_project(tmp_path)
     out_ps1 = tmp_path / "installer.ps1"
 
@@ -135,6 +144,7 @@ def test_generate_and_extract_ps1(tmp_path: Path) -> None:
 
 
 def test_corrupted_sha256_fails(tmp_path: Path) -> None:
+    """Vérifie qu'une altération de l'empreinte SHA-256 bloque bien l'extraction."""
     proj = _create_sample_project(tmp_path)
 
     pwsh = shutil.which("pwsh") or shutil.which("powershell")
